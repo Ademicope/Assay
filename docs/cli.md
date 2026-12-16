@@ -39,6 +39,10 @@ Commands that scan also accept:
   -cache-blocklist-ttl D   reuse a blocklist answer for D (0 disables)
   -no-cache                re-fetch curated sources and asset lists on every scan
 
+Commands that scan the live ledger (scan, attestation, history, serve) accept:
+  -network NAME            pubnet (default) or testnet; picks the SDF Horizon
+                           for that network. serve also reads env ASSAY_NETWORK
+
 Commands that consume SEP-0042 asset lists (scan, attestation, history, serve)
 also accept:
   -asset-lists URL[,URL...]
@@ -120,6 +124,29 @@ the input is accepted only when re-deriving that asset's SAC address reproduces
 it, so a contract that names some other asset is refused rather than believed.
 The RPC endpoint is `ASSAY_RPC_URL` or the public endpoint for the scanned
 network (SDF testnet, or `https://mainnet.sorobanrpc.com` on pubnet).
+
+### The network (`-network`)
+
+Assay scans pubnet unless told otherwise. To scan testnet:
+
+```
+./assay scan -network testnet CODE-ISSUER
+./assay serve -network testnet
+ASSAY_NETWORK=testnet ./assay serve
+```
+
+`-network` takes `pubnet` or `testnet` and reads from that network's SDF
+Horizon. `-horizon https://horizon-testnet.stellar.org` (or
+`ASSAY_HORIZON_URL`) selects testnet too, because an SDF host names its own
+network. Any other Horizon host is taken to be pubnet, so pass `-network
+testnet` with a private testnet Horizon. A `-network` that contradicts an SDF
+Horizon URL is refused at startup.
+
+Only `serve` reads `ASSAY_NETWORK` as the network to scan. For `verify` and
+`registry-history` the same variable names the registry's network.
+
+One server scans one network. The history log does not record which, so do not
+reuse a `-history` file (the container's `/data` volume) across networks.
 
 ### The Horizon endpoint (`-horizon`)
 

@@ -129,6 +129,12 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-16 — testnet scanning.** `scan`, `attestation`, `history` and
+  `serve` take `-network pubnet|testnet`, and `serve` also reads
+  `ASSAY_NETWORK`. A testnet Horizon URL now selects testnet by itself; before,
+  every such scan was refused because the network stayed pubnet. A testnet scan
+  now reads StellarExpert's testnet asset metadata rather than pubnet's, and a
+  fractional `rating.average` no longer makes that source unreadable.
 - **2026-11-20 — container image, version metadata, cache headers.** The
   repository gains a static, non-root container image with a built-in
   `/healthz` probe and a `/data` history volume; `GET /api/v1/meta` reports the

@@ -35,6 +35,11 @@ is designed (not yet built) in [attestation-writer.md](attestation-writer.md).
 
 ## ABI
 
+> **The deployed testnet registry returns four fields.** `CBK4FBIH…XQ73` is the
+> 2026-08-15 build, so its `Safety` has no `preimage_version`. The struct below
+> is what the source builds. A consumer calling the live contract must declare
+> the four-field struct, or accept both shapes.
+
 ```rust
 // What storage holds, returned by get_safety.
 pub struct Safety {

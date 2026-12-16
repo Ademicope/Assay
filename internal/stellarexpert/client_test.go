@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/use-assay/assay/internal/horizon"
 	"github.com/use-assay/assay/internal/stellarexpert"
 )
 
@@ -419,6 +420,37 @@ func FuzzBlockedDomainClassification(f *testing.F) {
 	})
 }
 
+func TestAssetDecodesFractionalRating(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte(`{"rating":{"age":0,"trustlines":1,"average":0.3}}`))
+	}))
+	t.Cleanup(srv.Close)
+
+	asset, err := stellarexpert.New(srv.URL).Asset(context.Background(), "TRAP", "GISSUER", string(horizon.TestNet))
+	if err != nil {
+		t.Fatalf("Asset: %v", err)
+	}
+	if asset.Rating.Average != 0.3 {
+		t.Fatalf("average = %v, want 0.3", asset.Rating.Average)
+	}
+}
+
+func TestAssetUsesTestnetPathOnTestnet(t *testing.T) {
+	var gotPath string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPath = r.URL.Path
+		_, _ = w.Write([]byte(bodyAsset))
+	}))
+	t.Cleanup(srv.Close)
+
+	if _, err := stellarexpert.New(srv.URL).Asset(context.Background(), "USDC", "GISSUER", string(horizon.TestNet)); err != nil {
+		t.Fatalf("Asset: %v", err)
+	}
+	if want := "/explorer/testnet/asset/USDC-GISSUER"; gotPath != want {
+		t.Fatalf("request path = %q, want %q", gotPath, want)
+	}
+}
+
 func TestAssetDecodesAndUsesPublicPath(t *testing.T) {
 	const issuer = "GA5ZSEJYB37JRC5AVCIA5MOP4RHTM335X2KGX3IHOJAPP5RE34K4KZVN"
 	var gotPath string
@@ -429,7 +461,7 @@ func TestAssetDecodesAndUsesPublicPath(t *testing.T) {
 	}))
 	t.Cleanup(srv.Close)
 
-	asset, err := stellarexpert.New(srv.URL).Asset(context.Background(), "USDC", issuer)
+	asset, err := stellarexpert.New(srv.URL).Asset(context.Background(), "USDC", issuer, string(horizon.PublicNet))
 	if err != nil {
 		t.Fatalf("Asset: %v", err)
 	}

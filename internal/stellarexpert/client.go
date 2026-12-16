@@ -290,7 +290,9 @@ type AssetRating struct {
 	Liquidity  int `json:"liquidity"`
 	Volume7d   int `json:"volume7d"`
 	Interop    int `json:"interop"`
-	Average    int `json:"average"`
+	// Average is fractional on some assets (0.3 on a freshly issued one), and
+	// decoding it as an integer would fail the whole response.
+	Average float64 `json:"average"`
 }
 
 // Client reads StellarExpert's curated data sets.
@@ -504,10 +506,11 @@ func withinMaxAge(ctx context.Context, now func() time.Time, fetchedAt time.Time
 	return now().Sub(fetchedAt) < max
 }
 
-// Asset looks up StellarExpert's asset-level metadata and rating.
-func (c *Client) Asset(ctx context.Context, code, issuer string) (*Asset, error) {
+// Asset looks up StellarExpert's asset-level metadata and rating on the
+// network identified by its passphrase.
+func (c *Client) Asset(ctx context.Context, code, issuer, networkPassphrase string) (*Asset, error) {
 	var a Asset
-	found, err := c.get(ctx, c.AssetURL(code, issuer), &a)
+	found, err := c.get(ctx, c.AssetURLForNetwork(code, issuer, networkPassphrase), &a)
 	if err != nil || !found {
 		return nil, err
 	}

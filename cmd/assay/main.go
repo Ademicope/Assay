@@ -127,6 +127,10 @@ Commands that scan also accept:
   -cache-blocklist-ttl D   reuse a blocklist answer for D (0 disables)
   -no-cache                re-fetch curated sources and asset lists on every scan
 
+Commands that scan the live ledger (scan, attestation, history, serve) accept:
+  -network NAME            pubnet (default) or testnet; picks the SDF Horizon
+                           for that network. serve also reads env ASSAY_NETWORK
+
 Commands that consume SEP-0042 asset lists (scan, attestation, history, serve)
 also accept:
   -asset-lists URL[,URL...]
@@ -227,6 +231,7 @@ func runScan(args []string, d commandDeps) error {
 	assetLists := assetListFlags(fs)
 	horizonURL := fs.String("horizon", "",
 		"Horizon base URL to use for scanning (overrides ASSAY_HORIZON_URL)")
+	network := networkFlag(fs, "")
 	cache := cacheFlags(fs)
 	recordDir := fs.String("record", "",
 		"save every upstream response into DIR for later -replay")
@@ -247,6 +252,11 @@ func runScan(args []string, d commandDeps) error {
 	if hz == "" {
 		hz = os.Getenv("ASSAY_HORIZON_URL")
 	}
+	hz, declare, err := selectNetwork(*network, hz)
+	if err != nil {
+		return err
+	}
+	d = declareNetwork(d, declare)
 	// Set the env var so that scan.New() picks it up.
 	os.Setenv("ASSAY_HORIZON_URL", hz) // nolint:errcheck
 
@@ -266,7 +276,7 @@ func runScan(args []string, d commandDeps) error {
 	if scan.IsContractAddress(input) {
 		// A C… input is resolved through Stellar RPC before it can be scanned.
 		if scanner == nil {
-			scanner = newScanner(assetLists(), cache())
+			scanner = d.scanner(assetLists(), cache())
 		}
 		asset, err = scanner.ResolveAsset(ctx, input)
 	} else {
@@ -441,6 +451,7 @@ func runAttestation(args []string, d commandDeps) error {
 	assetLists := assetListFlags(fs)
 	horizonFlag := fs.String("horizon", "",
 		"Horizon base URL to use for scanning (overrides ASSAY_HORIZON_URL)")
+	network := networkFlag(fs, "")
 	cache := cacheFlags(fs)
 	preimage := fs.Bool("preimage", false, "include the canonical bytes evidence_hash commits to")
 	raw := fs.Bool("raw", false, "print only the attest() arguments, tab-separated, for scripting")
@@ -472,6 +483,11 @@ func runAttestation(args []string, d commandDeps) error {
 	if hz == "" {
 		hz = os.Getenv("ASSAY_HORIZON_URL")
 	}
+	hz, declare, err := selectNetwork(*network, hz)
+	if err != nil {
+		return err
+	}
+	d = declareNetwork(d, declare)
 	// Set the env var so that scan.New() picks it up.
 	os.Setenv("ASSAY_HORIZON_URL", hz) // nolint:errcheck
 
@@ -557,6 +573,7 @@ func runAttestation(args []string, d commandDeps) error {
 func runHistory(args []string, d commandDeps) error {
 	fs := newFlagSet("history")
 	assetLists := assetListFlags(fs)
+	network := networkFlag(fs, "")
 	cache := cacheFlags(fs)
 	guarantee := fs.Bool("guarantee", false, "exit non-zero when there is no history")
 	raw := fs.Bool("raw", false, "print only the history, tab-separated, for scripting")
@@ -590,6 +607,12 @@ func runHistory(args []string, d commandDeps) error {
 		}
 	} else {
 		// Compute history from local scan (existing behavior).
+		hz, declare, err := selectNetwork(*network, os.Getenv("ASSAY_HORIZON_URL"))
+		if err != nil {
+			return err
+		}
+		d = declareNetwork(d, declare)
+		os.Setenv("ASSAY_HORIZON_URL", hz) // nolint:errcheck
 		report, err := scanFuncFor(assetLists(), cache(), d)(ctx, asset)
 		if err != nil {
 			return err
@@ -809,6 +832,7 @@ func runServe(args []string, log *slog.Logger) error {
 	assetLists := assetListFlags(fs)
 	horizonFlag := fs.String("horizon", "",
 		"Horizon base URL to use for scanning (overrides ASSAY_HORIZON_URL)")
+	network := networkFlag(fs, os.Getenv("ASSAY_NETWORK"))
 	cache := cacheFlags(fs)
 	addr := fs.String("addr", ":8080", "listen address")
 	historyPath := fs.String("history", "",
@@ -839,6 +863,10 @@ func runServe(args []string, log *slog.Logger) error {
 	if hz == "" {
 		hz = os.Getenv("ASSAY_HORIZON_URL")
 	}
+	hz, declare, err := selectNetwork(*network, hz)
+	if err != nil {
+		return err
+	}
 	// Set the env var so that newScanner() / scan.New() picks it up.
 	os.Setenv("ASSAY_HORIZON_URL", hz) // nolint:errcheck
 
@@ -854,6 +882,9 @@ func runServe(args []string, log *slog.Logger) error {
 		srv.TrustedProxies = proxies
 	}
 	srv.Scanner = newScanner(assetLists(), cache())
+	if declare != "" {
+		srv.Scanner.Network = declare
+	}
 	// Set before srv.Handler(), which builds the readiness prober once and
 	// captures the registry prober then.
 	srv.RegistryStaleness = registryStalenessProber(*attestedPath, *registryRPC, *stalenessWindow)
@@ -888,7 +919,8 @@ func runServe(args []string, log *slog.Logger) error {
 
 	errChan := make(chan error, 1)
 	go func() {
-		log.Info("assay listening", "addr", *addr, "history", *historyPath)
+		log.Info("assay listening", "addr", *addr, "history", *historyPath,
+			"network", srv.Scanner.Network, "horizon", srv.Scanner.Horizon.BaseURL)
 		if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 			errChan <- err
 		}

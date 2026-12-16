@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -224,10 +225,10 @@ func (c ReputationCheck) Run(_ context.Context, s *Subject) (Finding, error) {
 		f.Evidence = append(f.Evidence, Evidence{
 			Source: "StellarExpert",
 			URL:    s.ExpertAssetURL,
-			Claim: fmt.Sprintf("asset metadata: supply=%s, trustlines(total=%d, authorized=%d, funded=%d), rating(age=%d, activity=%d, trustlines=%d, liquidity=%d, volume7d=%d, interop=%d, average=%d)",
+			Claim: fmt.Sprintf("asset metadata: supply=%s, trustlines(total=%d, authorized=%d, funded=%d), rating(age=%d, activity=%d, trustlines=%d, liquidity=%d, volume7d=%d, interop=%d, average=%s)",
 				s.ExpertAsset.Supply, counts.Total, counts.Authorized, counts.Funded,
 				rating.Age, rating.Activity, rating.Trustlines, rating.Liquidity,
-				rating.Volume7d, rating.Interop, rating.Average),
+				rating.Volume7d, rating.Interop, strconv.FormatFloat(rating.Average, 'f', -1, 64)),
 			RetrievedAt: NewCanonicalTime(s.ExpertAssetFetchedAt),
 		})
 	}
