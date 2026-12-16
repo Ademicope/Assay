@@ -423,7 +423,7 @@ func generatedRating(rng *rand.Rand) stellarexpert.AssetRating {
 		Liquidity:  genInt(),
 		Volume7d:   genInt(),
 		Interop:    genInt(),
-		Average:    genInt(),
+		Average:    float64(genInt()),
 	}
 }
 

@@ -299,6 +299,10 @@ func New() *Scanner {
 // NewWithOptions returns a Scanner wired to the public production sources with
 // the given cache policy.
 //
+// The declared network follows the Horizon endpoint: an SDF host names its own
+// network, and any other host is taken to be pubnet unless the caller sets
+// Network.
+//
 // Two environment variables override the upstream endpoints, to let the
 // reproducibility job (and anyone debugging it) point a source at an
 // unreachable address and exercise the undetermined path without editing
@@ -321,14 +325,19 @@ func New() *Scanner {
 // long enough to save one would misstate the issuer's power. See
 // docs/caching.md.
 func NewWithOptions(opts Options) *Scanner {
+	hz := horizon.New(os.Getenv("ASSAY_HORIZON_URL"))
+	network := horizon.PublicNet
+	if served, err := hz.Network(); err == nil {
+		network = served
+	}
 	return &Scanner{
-		Horizon:     horizon.New(os.Getenv("ASSAY_HORIZON_URL")),
+		Horizon:     hz,
 		Toml:        sep1.NewFetcher(),
 		Expert:      stellarexpert.NewWithOptions(os.Getenv("ASSAY_STELLAREXPERT_URL"), expertOptions(opts)),
 		Engine:      mechanics.NewEngine(),
 		Lists:       assetlist.NewWithOptions(assetlist.Options{TTL: opts.AssetListTTL}),
 		RPC:         &http.Client{Timeout: 15 * time.Second},
-		Network:     horizon.PublicNet,
+		Network:     network,
 		SACAdminRPC: os.Getenv("ASSAY_SAC_ADMIN_RPC_URL"),
 	}
 }
@@ -627,7 +636,7 @@ func (s *Scanner) Subject(ctx context.Context, a mechanics.Asset) (*mechanics.Su
 		expertAssetAttemptedAt = s.now()
 		expertCtx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		expertAsset, err := s.Expert.Asset(expertCtx, a.Code, a.Issuer)
+		expertAsset, err := s.Expert.Asset(expertCtx, a.Code, a.Issuer, string(network))
 		if err != nil {
 			// The drop is recorded and the scan moves on: this source is
 			// best-effort evidence, never a reason to fail a scan.

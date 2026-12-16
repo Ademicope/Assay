@@ -63,6 +63,28 @@ const (
 	TestNet Network = "Test SDF Network ; September 2015"
 )
 
+// ParseNetwork reads an operator's choice of network: "pubnet" (also
+// "public" or "mainnet"), "testnet", or either network's full passphrase.
+func ParseNetwork(name string) (Network, error) {
+	switch strings.ToLower(strings.TrimSpace(name)) {
+	case "pubnet", "public", "mainnet", strings.ToLower(string(PublicNet)):
+		return PublicNet, nil
+	case "testnet", strings.ToLower(string(TestNet)):
+		return TestNet, nil
+	default:
+		return "", fmt.Errorf("%w: %q is not pubnet or testnet", ErrUnknownNetwork, name)
+	}
+}
+
+// DefaultURLFor is the SDF Horizon instance serving n: testnet's for TestNet,
+// pubnet's otherwise.
+func DefaultURLFor(n Network) string {
+	if n == TestNet {
+		return DefaultTestnetURL
+	}
+	return DefaultURL
+}
+
 // NetworkFor names the network a Horizon base URL serves.
 //
 // Only the SDF-operated hosts are recognized. Any other host — a mirror, a
