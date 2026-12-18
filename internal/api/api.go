@@ -88,6 +88,16 @@ type Server struct {
 	eventsClients map[chan []byte]struct{}
 	// eventsMu protects eventsClients.
 	eventsMu sync.Mutex
+	// recordMu serializes RecordObservation so the previous observation read
+	// and the append that follows it cannot interleave with another writer.
+	// Without it two concurrent scans of the same asset could both compute a
+	// transition from the same predecessor and publish it twice.
+	recordMu sync.Mutex
+	// shutdownCh is closed by Shutdown so open SSE handlers can end their
+	// stream instead of holding http.Server.Shutdown until its deadline.
+	shutdownCh   chan struct{}
+	shutdownInit sync.Once
+	shutdownOnce sync.Once
 	// instrumentOnce makes Handler idempotent about wrapping the scanner's
 	// transports with latency timing.
 	instrumentOnce sync.Once
@@ -144,6 +154,7 @@ func (s *Server) Handler() http.Handler {
 		s.EventsLimiter = NewEventsLimiter(defaultEventsMaxClients)
 	}
 	s.eventsClients = make(map[chan []byte]struct{})
+	s.initShutdown()
 
 	// Liveness and readiness are separate endpoints on purpose: /healthz says
 	// the process is up and checks nothing, /readyz asks the upstreams. A
@@ -437,22 +448,8 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if s.History != nil {
-		// Get previous observation to compute transition.
-		var prevObs temporal.Observation
-		prevList := s.History.List(asset)
-		if len(prevList) > 0 {
-			prevObs = prevList[len(prevList)-1]
-		}
-
-		newObs := temporal.ObservationFromReport(report)
-		if err := s.History.Append(newObs); err != nil {
+		if err := s.RecordObservation(asset.String(), temporal.ObservationFromReport(report)); err != nil {
 			s.Log.Error("history append failed", "asset", asset.String(), "err", err)
-		} else if !prevObs.At.IsZero() {
-			// Compute and broadcast transition if we have a previous observation.
-			transition := temporal.Between(prevObs, newObs)
-			if transition.State == temporal.Valid {
-				s.broadcastEvent(asset.String(), transition)
-			}
 		}
 	}
 
@@ -463,6 +460,50 @@ func (s *Server) handleScan(w http.ResponseWriter, r *http.Request) {
 	}
 	s.setScanFreshnessHeaders(w, report)
 	writeJSON(w, http.StatusOK, report)
+}
+
+// RecordObservation appends one observation to the history store and, when it
+// differs from the previous observation for the same asset, publishes the
+// transition to connected SSE clients. It is the single write path for both
+// manual scans and scheduled observation, so every recorded transition is
+// published exactly once regardless of which path recorded it.
+func (s *Server) RecordObservation(asset string, obs temporal.Observation) error {
+	if s.History == nil {
+		return nil
+	}
+	s.recordMu.Lock()
+	defer s.recordMu.Unlock()
+
+	var prev temporal.Observation
+	prevList := s.History.List(obs.Asset)
+	if len(prevList) > 0 {
+		prev = prevList[len(prevList)-1]
+	}
+	if err := s.History.Append(obs); err != nil {
+		return err
+	}
+	if !prev.At.IsZero() {
+		transition := temporal.Between(prev, obs)
+		if transition.State == temporal.Valid {
+			s.broadcastEvent(asset, transition)
+		}
+	}
+	return nil
+}
+
+// initShutdown creates the shutdown channel once, before any handler or
+// Shutdown call can observe it.
+func (s *Server) initShutdown() {
+	s.shutdownInit.Do(func() { s.shutdownCh = make(chan struct{}) })
+}
+
+// Shutdown asks every open SSE handler to end its stream cleanly. It is safe to
+// call more than once and before Handler. Wire it with
+// http.Server.RegisterOnShutdown so http.Server.Shutdown does not wait for
+// long-lived event streams until its deadline.
+func (s *Server) Shutdown() {
+	s.initShutdown()
+	s.shutdownOnce.Do(func() { close(s.shutdownCh) })
 }
 
 // handleEvents serves an SSE stream that pushes a message whenever a stored
@@ -533,6 +574,12 @@ func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-ctx.Done():
+			return
+		case <-s.shutdownCh:
+			// Tell the client the stream ended because the server is stopping,
+			// not because of a fault, then close the response cleanly.
+			_, _ = w.Write([]byte(": shutdown\n\n"))
+			flusher.Flush()
 			return
 		case <-heartbeat.C:
 			// Send heartbeat comment.
