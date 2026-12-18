@@ -706,6 +706,8 @@ export interface components {
             partial_check_set?: boolean;
             /** @description True when the engine was explicitly permitted to run with a partial check set. */
             allow_partial_check_set?: boolean;
+            /** @description The Assay build that produced this report: the release tag, or "dev+<commit>" for a development build (#764). Report metadata outside the evidence preimage, so it changes no evidence hash. */
+            scanner_version?: string;
             /** @description True when the report binds attest.ScannerIdentity into its preimage. */
             scanner_bound?: boolean;
             mechanics: string[];
@@ -881,6 +883,8 @@ export interface components {
             schema_version: number;
             /** @description The /api/vN namespace this server implements. */
             route_version: string;
+            /** @description The Assay build that produced reports on this server: the release tag, or "dev+<commit>" for a development build (#764). */
+            scanner_version?: string;
         };
         /** @description Monotonically increasing counters since process start; a consumer derives rates from consecutive reads. */
         Metrics: {
