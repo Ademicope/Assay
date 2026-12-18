@@ -119,6 +119,9 @@ func usage(w io.Writer) {
                                   serve the HTTP API and UI
   assay healthcheck [-url URL]
                                   probe a running server's /healthz endpoint
+  assay doctor [-network testnet|pubnet] [-horizon URL] [-rpc URL]
+                [-stellar-expert URL] [-timeout D]
+                                  check the runtime configuration and endpoints
   assay version                   print scanner identity, preimage encodings
                                   and build (VCS, Go) information
 
@@ -214,6 +217,8 @@ func runWith(args []string, d commandDeps) error {
 		return runChecks(args[1:], d)
 	case "serve":
 		return d.serve(args[1:], log)
+	case "doctor":
+		return runDoctor(args[1:], d)
 	case "healthcheck":
 		return runHealthcheck(args[1:])
 	case "version", "-version", "--version":
