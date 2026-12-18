@@ -480,7 +480,7 @@ func (s *Server) RecordObservation(asset string, obs temporal.Observation) error
 		prev = prevList[len(prevList)-1]
 	}
 	if err := s.History.Append(obs); err != nil {
-		return err
+		return fmt.Errorf("append observation history: %w", err)
 	}
 	if !prev.At.IsZero() {
 		transition := temporal.Between(prev, obs)
