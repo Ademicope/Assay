@@ -129,6 +129,12 @@ matching section — see [CONTRIBUTING.md](CONTRIBUTING.md#changelog).
 
 ## CLI and HTTP API
 
+- **2026-12-18 — asset cache, observe formats, scheduler state.** StellarExpert
+  asset metadata is cached for 20 s by network, code and issuer, with a
+  1024-entry bound (`-cache-asset-ttl`); `-observe` accepts `attested.json` as
+  well as plain-text asset lists; `/readyz` and `/metrics` expose scheduled
+  observation state and failures
+  ([#770](https://github.com/use-assay/Assay/issues/770)–[#773](https://github.com/use-assay/Assay/issues/773)).
 - **2026-12-18 — UI in French and Spanish.** The web UI at `/` reads every
   string from a per-language catalog (`en`, `fr`, `es`) that follows the
   translated glossaries in `docs/i18n/`. It picks the language from `?lang=`,
