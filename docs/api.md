@@ -638,3 +638,21 @@ Status codes:
 - [integrating.md](integrating.md) — how a consumer reads reports out of this
   API and gates on them.
 - [cli.md](cli.md) — the same reports from the command line.
+
+## TypeScript types
+
+`clients/ts/assay.d.ts` is generated from `openapi.yaml` with
+`openapi-typescript` and committed, so a TypeScript client can import the
+`paths` and `components` types without running a generator:
+
+```ts
+import type { paths, components } from "./clients/ts/assay.d.ts";
+
+type Report = components["schemas"]["Report"];
+type ScanResponse = paths["/api/v1/scan"]["get"]["responses"][200]["content"]["application/json"];
+```
+
+Regenerate the file with `make types` (or `./scripts/gen-types.sh`). The
+generator version is pinned in `scripts/gen-types.sh`; CI runs `make types`
+and fails when the committed file differs from the spec, so a change to
+`openapi.yaml` must include the regenerated types.
